@@ -1,0 +1,61 @@
+/* Table wrapper container */
+.table-container {
+  width: 100%;
+  overflow-x: auto;   /* horizontal scroll enable করবে */
+  overflow-y: hidden;
+}
+
+/* Table itself */
+table {
+  border-collapse: collapse;
+  width: max-content;   /* যত কলাম লাগবে তত প্রশস্ত হবে */
+  table-layout: fixed;  /* প্রতিটি cell এর width respect করবে */
+  min-width: 100%;      /* যাতে ছোট স্ক্রিনেও ভেঙে না যায় */
+}
+
+th, td {
+  border: 1px solid #ccc;
+  text-align: center;
+  padding: 4px;
+  white-space: nowrap; /* prevent text wrapping */
+}
+#sub_header{
+    color: red;
+}
+
+#modal, #job_modal, #plan_modal { 
+    display:none; 
+    position:fixed; 
+    top:0; left:0; 
+    width:100%; 
+    height:100%; 
+    background:rgba(0,0,0,0.5); 
+    justify-content:center; 
+    align-items:center; 
+}
+
+/* MC এবং KG কলামের width fix */
+/* শুধু মূল header row (row1) এর প্রথম 2 কলাম fix */
+#table_header tr:first-child th:first-child,
+#table_header tr:first-child th:nth-child(2),
+#data_table td:first-child,
+#data_table td:nth-child(2) {
+  width: 100px !important;
+  min-width: 100px;
+  max-width: 100px;
+  background: #f9f9f9;
+  position: sticky;
+  left: 0;
+  z-index: 2;
+}
+
+
+/* প্রতিটি ঘন্টার বক্সের নির্দিষ্ট size */
+#sub_header th,
+#data_table td {
+  width: 15px;
+  min-width: 15px;
+  max-width: 15px;
+  height: 30px;
+  overflow: hidden;
+}
