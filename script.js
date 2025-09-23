@@ -1,6 +1,6 @@
+// ================= Zoom Functions =================
 let zoomLevel = 1;
 
-// ================= Zoom Functions =================
 function zoomIn() {
   zoomLevel += 0.1;
   document.body.style.transform = `scale(${zoomLevel})`;
@@ -19,14 +19,32 @@ function resetZoom() {
   document.body.style.transform = "scale(1)";
 }
 
+// ================= Utilities =================
+function pad(n){ return n < 10 ? '0' + n : n; }
+
+// Local ISO date string (YYYY-MM-DD) without timezone issues
+function formatDateISO(date) {
+    return date.getFullYear() + '-' + pad(date.getMonth() + 1) + '-' + pad(date.getDate());
+}
+
+function formatDateTimeForSQL(date) {
+    return date.getFullYear() + '-' + pad(date.getMonth() + 1) + '-' + pad(date.getDate()) +
+           ' ' + pad(date.getHours()) + ':' + pad(date.getMinutes()) + ':' + pad(date.getSeconds());
+}
+
+// Globals: machines, jobs, planDays
+window.machines = [];
+window.jobs = [];
+window.currentPlanDays = 0;
+
 // ================= Dynamic Table Header =================
 function addColumnToTable(plan_days) {
     const tableHeader = document.getElementById('table_header');
-    tableHeader.innerHTML = ""; // Clear old header
+    tableHeader.innerHTML = "";
 
     let row1 = document.createElement('tr'); 
     let row2 = document.createElement('tr'); 
-    row2.setAttribute('id','sub_header')
+    row2.setAttribute('id','sub_header');
 
     row1.innerHTML = `
         <th style="width: 100px;" rowspan="2">MC</th>
@@ -37,68 +55,276 @@ function addColumnToTable(plan_days) {
 
     for (let i = 1; i <= plan_days; i++) {
         const today = new Date();
+        today.setHours(0,0,0,0);
         const futureDate = new Date(today);
         futureDate.setDate(today.getDate() + (i - 1));
-        const formattedDate = futureDate.toISOString().slice(0,10);
 
+        const formattedDate = formatDateISO(futureDate);
         row1.innerHTML += `<th id="date${i}" colspan="24">${formattedDate}</th>`;
 
         for (let h = 0; h < 24; h++) {
-            // প্রতিটি hour cell এর জন্য unique id
-            row2Cells += `<th id="cell-${i}-${h}">${h}</th>`;
+            row2Cells += `<th class="hour-cell">${h}</th>`;
         }
     }
 
     row2.innerHTML = row2Cells;
-
     tableHeader.appendChild(row1);
     tableHeader.appendChild(row2);
 }
 
-
-// ================= Add Machine Row =================
-function addRowToTable(machine, plan_days) {
+// ================= Build Empty Machine Rows =================
+function buildEmptyMachineRows(plan_days) {
     const tbody = document.getElementById("data_table");
-    const row = document.createElement("tr");
+    tbody.innerHTML = "";
 
-    let dynamicCells = "";
-    for (let day = 1; day <= plan_days; day++) {
-        const today = new Date();
-        const futureDate = new Date(today);
-        futureDate.setDate(today.getDate() + (day - 1));
-        const formattedDate = futureDate.toISOString().slice(0,10);
+    window.machines.forEach(machine => {
+        const tr = document.createElement('tr');
+        tr.setAttribute('data-machine-id', machine.id);
 
-        for (let hour = 0; hour <= 23; hour++) {
-            const cellId = `cell_${machine.id}_${formattedDate}_${hour}`;
-            dynamicCells += `<td id="${cellId}"></td>`;
+        let inner = `<td>${machine.machine_name}</td><td>${machine.machine_weight}</td>`;
+
+        for (let day = 1; day <= plan_days; day++) {
+            const today = new Date();
+            today.setHours(0,0,0,0);
+            const futureDate = new Date(today);
+            futureDate.setDate(today.getDate() + (day - 1));
+
+            const formattedDate = formatDateISO(futureDate);
+
+            for (let hour = 0; hour < 24; hour++) {
+                inner += `<td class="hour-cell" data-machine-id="${machine.id}" data-date="${formattedDate}" data-hour="${hour}"></td>`;
+            }
+        }
+
+        tr.innerHTML = inner;
+        tbody.appendChild(tr);
+    });
+}
+
+// ================= Render Scheduled Jobs =================
+function renderSchedules(plan_days) {
+    const tbody = document.getElementById("data_table");
+    tbody.innerHTML = "";
+
+    const jobsByMachine = {};
+    window.jobs.forEach(job => {
+        if (job.machine_id) {
+            if (!jobsByMachine[job.machine_id]) jobsByMachine[job.machine_id] = [];
+            if (job.start_time) {
+                jobsByMachine[job.machine_id].push({
+                    ...job,
+                    start: new Date(job.start_time.replace(' ', 'T')),
+                    duration: parseInt(job.duration, 10)
+                });
+            }
+        }
+    });
+
+    window.machines.forEach(machine => {
+        const tr = document.createElement('tr');
+        tr.setAttribute('data-machine-id', machine.id);
+
+        let inner = `<td>${machine.machine_name}</td><td>${machine.machine_weight}</td>`;
+
+        for (let day = 1; day <= plan_days; day++) {
+            const today = new Date();
+            today.setHours(0,0,0,0);
+            const futureDate = new Date(today);
+            futureDate.setDate(today.getDate() + (day - 1));
+
+            const formattedDate = formatDateISO(futureDate);
+
+            for (let hour = 0; hour < 24; ) {
+                const cellDate = new Date(futureDate);
+                cellDate.setHours(hour, 0, 0, 0);
+
+                const machineJobs = jobsByMachine[machine.id] || [];
+                const jobStarting = machineJobs.find(j =>
+                    j.start.getFullYear() === cellDate.getFullYear() &&
+                    j.start.getMonth() === cellDate.getMonth() &&
+                    j.start.getDate() === cellDate.getDate() &&
+                    j.start.getHours() === cellDate.getHours()
+                );
+
+                if (jobStarting) {
+                    let colspan = jobStarting.duration;
+                    const remainingHours = ((plan_days - (day-1)) * 24) - hour;
+                    if (colspan > remainingHours) colspan = remainingHours;
+
+                    inner += `<td class="hour-cell scheduled-td" data-machine-id="${machine.id}" data-start="${formatDateTimeForSQL(jobStarting.start)}" colspan="${colspan}">
+                                <div class="scheduled-job" data-job-id="${jobStarting.id}" draggable="true" style="width:${jobStarting.duration * 20}px;">
+                                    ${jobStarting.job_name} (${jobStarting.duration}h)
+                                </div>
+                              </td>`;
+                    hour += colspan;
+                } else {
+                    inner += `<td class="hour-cell" data-machine-id="${machine.id}" data-date="${formattedDate}" data-hour="${hour}"></td>`;
+                    hour += 1;
+                }
+            }
+        }
+
+        tr.innerHTML = inner;
+        tbody.appendChild(tr);
+    });
+
+    document.querySelectorAll('.scheduled-job').forEach(el => {
+        el.addEventListener('dragstart', scheduledJobDragStart);
+    });
+
+    attachDropHandlers();
+}
+
+// ================= Job Pool =================
+function renderJobPool() {
+    const pool = document.getElementById('job_pool');
+    pool.innerHTML = '';
+    const unscheduled = window.jobs.filter(j => !j.machine_id || j.machine_id === null || j.machine_id === "0");
+
+    unscheduled.forEach(job => {
+        const div = document.createElement('div');
+        div.className = 'job-block';
+        div.setAttribute('draggable', 'true');
+        div.setAttribute('data-job-id', job.id);
+        div.style.width = (parseInt(job.duration,10) * 20) + 'px';
+        div.innerText = `${job.job_name} (${job.duration}h)`;
+        div.addEventListener('dragstart', jobDragStart);
+        pool.appendChild(div);
+    });
+}
+
+// ================= Drag & Drop =================
+function jobDragStart(e) {
+    const jobId = this.getAttribute('data-job-id');
+    e.dataTransfer.setData('text/plain', jobId);
+    e.dataTransfer.effectAllowed = 'move';
+}
+
+function scheduledJobDragStart(e) {
+    const jobId = this.getAttribute('data-job-id');
+    e.dataTransfer.setData('text/plain', jobId);
+    e.dataTransfer.effectAllowed = 'move';
+}
+
+function attachDropHandlers() {
+    document.querySelectorAll('.hour-cell').forEach(cell => {
+        cell.addEventListener('dragover', e => {
+            e.preventDefault();
+            e.dataTransfer.dropEffect = 'move';
+        });
+
+        cell.addEventListener('drop', async function(e){
+            e.preventDefault();
+            const jobId = e.dataTransfer.getData('text/plain');
+            if (!jobId) return;
+
+            let machineId = this.getAttribute('data-machine-id');
+            let date = this.getAttribute('data-date');
+            let hour = this.getAttribute('data-hour');
+
+            if (!date || !hour) {
+                const parentTd = this.closest('td');
+                if (parentTd && parentTd.classList.contains('scheduled-td')) {
+                    const startStr = parentTd.getAttribute('data-start');
+                    const dt = new Date(startStr.replace(' ', 'T'));
+                    date = formatDateISO(dt);
+                    hour = dt.getHours();
+                    machineId = parentTd.getAttribute('data-machine-id');
+                } else {
+                    alert('Invalid drop target');
+                    return;
+                }
+            }
+
+            const startDate = new Date(date);
+            startDate.setHours(parseInt(hour,10), 0, 0, 0);
+            await handleJobDrop(parseInt(jobId,10), parseInt(machineId,10), startDate);
+        });
+    });
+}
+
+// ================= Handle job drop =================
+async function handleJobDrop(jobId, machineId, startDate) {
+    const job = window.jobs.find(j => parseInt(j.id,10) === parseInt(jobId,10));
+    if (!job) { alert('Job not found'); return; }
+
+    const machineJobs = window.jobs
+        .filter(j => j.machine_id && parseInt(j.machine_id,10) === parseInt(machineId,10))
+        .map(j => ({ ...j, start: j.start_time ? new Date(j.start_time.replace(' ', 'T')) : null, duration: parseInt(j.duration,10) }))
+        .filter(j => j.start !== null)
+        .sort((a,b) => a.start - b.start);
+
+    const newJob = { id: job.id, job_name: job.job_name, duration: parseInt(job.duration,10), start: new Date(startDate) };
+    machineJobs.push(newJob);
+    machineJobs.sort((a,b) => a.start - b.start);
+
+    for (let i = 0; i < machineJobs.length-1; i++) {
+        const cur = machineJobs[i];
+        const next = machineJobs[i+1];
+        const curEnd = new Date(cur.start.getTime() + cur.duration * 60 * 60 * 1000);
+        if (next.start < curEnd) {
+            next.start = new Date(curEnd);
         }
     }
 
-    row.innerHTML = `
-        <td>${machine.machine_name}</td>
-        <td>${machine.machine_weight}</td>
-        ${dynamicCells}
-    `;
-    tbody.appendChild(row);
+    const updates = [];
+    const originalJobs = window.jobs.reduce((m, j) => { m[j.id] = j; return m; }, {});
+
+    for (let j of machineJobs) {
+        const orig = originalJobs[j.id];
+        const origStartStr = orig.start_time ? (new Date(orig.start_time)).toISOString() : null;
+        const newStartStr = formatDateTimeForSQL(j.start);
+
+        const needUpdate = (parseInt(j.id,10) === parseInt(job.id,10))
+            || (orig.start_time && origStartStr !== j.start.toISOString())
+            || (!orig.start_time && newStartStr);
+
+        if (needUpdate) {
+            updates.push({
+                id: j.id,
+                machine_id: machineId,
+                start_time: newStartStr
+            });
+        }
+    }
+
+    for (let u of updates) {
+        const form = new FormData();
+        form.append('job_id', u.id);
+        form.append('machine_id', u.machine_id);
+        form.append('start_time', u.start_time);
+        const res = await fetch('assignJob.php', { method: 'POST', body: form });
+        const data = await res.json();
+        if (!data || data.status !== 'success') {
+            alert('Server error updating job: ' + (data.message || JSON.stringify(data)));
+            return;
+        }
+    }
+
+    await loadEverythingAndRender();
 }
 
-
-// ================= Load Machines =================
-function loadMachines(plan_days) {
-    fetch('getData.php')
-        .then(res => res.json())
-        .then(data => {
-            if (data.status === "Success") {
-                const tbody = document.getElementById("data_table");
-                tbody.innerHTML = ""; // clear before loading
-                data.data.forEach(machine => addRowToTable(machine, plan_days));
-            } else {
-                console.error(data.message);
-            }
-        });
+// ================= DB Loaders =================
+async function loadMachinesFromDB() {
+    const res = await fetch('getData.php');
+    const json = await res.json();
+    if (json.status === "Success") {
+        window.machines = json.data;
+    } else {
+        window.machines = [];
+    }
 }
 
-// ================= Load Plan =================
+async function loadJobsFromDB() {
+    const res = await fetch('getJobs.php');
+    const json = await res.json();
+    if (json.status === 'success') {
+        window.jobs = json.jobs;
+    } else {
+        window.jobs = [];
+    }
+}
+
 function loadPlanFromDB() {
     return fetch("getPlan.php")
         .then(res => res.json())
@@ -115,114 +341,112 @@ function loadPlanFromDB() {
         });
 }
 
-// ================= DOMContentLoaded =================
-document.addEventListener("DOMContentLoaded", async () => {
+async function loadEverythingAndRender() {
     const plan_days = await loadPlanFromDB();
     if (plan_days) {
         window.currentPlanDays = plan_days;
+        await loadMachinesFromDB();
+        await loadJobsFromDB();
         addColumnToTable(plan_days);
-        loadMachines(plan_days);
+        renderSchedules(plan_days);
+        renderJobPool();
+    } else {
+        window.currentPlanDays = 0;
+        document.getElementById('table_header').innerHTML = '';
+        document.getElementById('data_table').innerHTML = '';
     }
+}
 
-    // Machine Form Submit
+// ================= Form Submits =================
+async function submitMachineForm(e) {
+    e.preventDefault();
     const machineForm = document.getElementById("modalForm");
-    machineForm.addEventListener("submit", function(e) {
-        e.preventDefault();
-        const formData = new FormData(machineForm);
+    const formData = new FormData(machineForm);
 
-        fetch("insert.php", {
-            method: "POST",
-            body: formData
-        })
-        .then(res => res.text())
-        .then(data => {
-            if (data.trim() === "success") {
-                alert("Machine added successfully!");
-                machineForm.reset();
-                document.getElementById("modal").style.display = "none";
+    try {
+        const res = await fetch("insert.php", { method: "POST", body: formData });
+        const text = await res.text();
+        if (text.trim() === "success") {
+            alert("Machine added successfully!");
+            machineForm.reset();
+            document.getElementById("modal").style.display = "none";
+            await loadEverythingAndRender();
+        } else {
+            alert("Error: " + text);
+        }
+    } catch(err) {
+        console.error(err);
+    }
+}
 
-                const machine_name = formData.get("machine_name");
-                const machine_weight = formData.get("machine_weight");
-                addRowToTable({machine_name, machine_weight}, window.currentPlanDays);
-            } else {
-                alert("Error: " + data);
-            }
-        })
-        .catch(err => console.error(err));
-    });
-
-    // Plan Form Submit
-    const planForm = document.getElementById("planForm");
-    planForm.addEventListener("submit", function(e) {
-        e.preventDefault();
-        const formData = new FormData(planForm);
-
-        fetch("insertPlan.php", {
-            method: "POST",
-            body: formData
-        })
-        .then(res => res.text())
-        .then(async (data) => {
-            if (data.trim() === "success") {
-                alert("Load Plan Successfully!");
-                planForm.reset();
-                document.getElementById("plan_modal").style.display = "none";
-
-                const plan_days = await loadPlanFromDB();
-                if (plan_days) {
-                    window.currentPlanDays = plan_days;
-                    addColumnToTable(plan_days);
-                    loadMachines(plan_days);
-                }
-            } else {
-                alert("Error: " + data);
-            }
-        })
-        .catch(err => console.error(err));
-    });
-
-    // Job Form Submit
+async function submitJobForm(e) {
+    e.preventDefault();
     const jobForm = document.getElementById("jobForm");
-    jobForm.addEventListener("submit", function(e) {
-        e.preventDefault();
-        const formData = new FormData(jobForm);
+    const formData = new FormData(jobForm);
 
-        fetch("insertJob.php", {
-            method: "POST",
-            body: formData
-        })
-        .then(res => res.text())
-        .then(data => {
-            if (data.trim() === "success") {
-                alert("Job added successfully!");
-                jobForm.reset();
-                jobModal.style.display = "none";
-                // TODO: addJobCard(job)
-            } else {
-                alert("Error: " + data);
-            }
-        });
-    });
+    try {
+        const res = await fetch("insertJob.php", { method: "POST", body: formData });
+        const data = await res.json();
+        if (data.status === "success") {
+            alert("Job added successfully!");
+            jobForm.reset();
+            document.getElementById("job_modal").style.display = "none";
+            window.jobs.push({
+                id: data.job.id,
+                job_name: data.job.job_name,
+                duration: data.job.duration,
+                machine_id: null,
+                start_time: null,
+                end_time: null
+            });
+            renderJobPool();
+        } else {
+            alert("Error: " + (data.message || JSON.stringify(data)));
+        }
+    } catch(err) {
+        console.error(err);
+    }
+}
+
+async function submitPlanForm(e) {
+    e.preventDefault();
+    const planForm = document.getElementById("planForm");
+    const formData = new FormData(planForm);
+
+    try {
+        const res = await fetch("insertPlan.php", { method: "POST", body: formData });
+        const text = await res.text();
+        if (text.trim() === "success") {
+            alert("Load Plan Successfully!");
+            planForm.reset();
+            document.getElementById("plan_modal").style.display = "none";
+            await loadEverythingAndRender();
+        } else {
+            alert("Error: " + text);
+        }
+    } catch(err) {
+        console.error(err);
+    }
+}
+
+
+document.addEventListener("DOMContentLoaded", async () => {
+    await loadEverythingAndRender();
+
+    document.getElementById("modalForm").addEventListener("submit", submitMachineForm);
+    document.getElementById("planForm").addEventListener("submit", submitPlanForm);
+    document.getElementById("jobForm").addEventListener("submit", submitJobForm);
+
+    document.getElementById('add_machine').addEventListener('click', () => document.getElementById('modal').style.display = 'flex');
+    document.getElementById('closeModal').addEventListener('click', () => document.getElementById('modal').style.display = 'none');
+
+    document.getElementById('create_job').addEventListener('click', () => document.getElementById('job_modal').style.display = 'flex');
+    document.getElementById('closeJobModal').addEventListener('click', () => document.getElementById('job_modal').style.display = 'none');
+
+    document.getElementById('load_plan').addEventListener('click', () => document.getElementById('plan_modal').style.display = 'flex');
+    document.getElementById('closePlanModal').addEventListener('click', () => document.getElementById('plan_modal').style.display = 'none');
 });
 
-// ================= Modals (Machine + Job + plan) =================
-const modal = document.getElementById('modal');
-const openBtn = document.getElementById('add_machine');
-const closeBtn = document.getElementById('closeModal');
-
-openBtn.addEventListener('click', () => modal.style.display = 'flex');
-closeBtn.addEventListener('click', () => modal.style.display = 'none');
-
-const jobModal = document.getElementById('job_modal');
-const openJobBtn = document.getElementById('create_job');
-const closeJobBtn = document.getElementById('closeJobModal');
-
-openJobBtn.addEventListener('click', () => jobModal.style.display = 'flex');
-closeJobBtn.addEventListener('click', () => jobModal.style.display = 'none');
-
-const planModal = document.getElementById('plan_modal');
-const openPlanBtn = document.getElementById('load_plan');
-const closePlanBtn = document.getElementById('closePlanModal');
-
-openPlanBtn.addEventListener('click', () => planModal.style.display = 'flex');
-closePlanBtn.addEventListener('click', () => planModal.style.display = 'none');
+document.addEventListener('dragend', function(e){
+    // reserved
+});

@@ -3,14 +3,14 @@ require_once 'connect.php';
 
 if($_SERVER["REQUEST_METHOD"] === "POST"){
     $job_name = $_POST['job_name'];
-    $duration = $_POST['duration'];
+    $duration = intval($_POST['duration']);
 
     $sql = "INSERT INTO jobs (job_name, duration) VALUES (?, ?)";
     $stmt = $conn->prepare($sql);
     $stmt->bind_param("si", $job_name, $duration);
 
     if($stmt->execute()){
-        $job_id = $stmt->insert_id; // নতুন job এর id
+        $job_id = $stmt->insert_id;
         header("Content-Type: application/json");
         echo json_encode([
             "status" => "success",
@@ -28,3 +28,4 @@ if($_SERVER["REQUEST_METHOD"] === "POST"){
         ]);
     }
 }
+?>

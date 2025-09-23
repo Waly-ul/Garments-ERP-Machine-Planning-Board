@@ -6,24 +6,24 @@
     <title>Dyeing Machine Planing</title>
 
     <!-- Custom style -->
-     <link rel="stylesheet" href="style.css">
+    <link rel="stylesheet" href="style.css">
 </head>
 <body>
     <h2>Machine Planning Board</h2>
     <button onclick="zoomIn()">Zoom In +</button>
     <button onclick="zoomOut()">Zoom Out -</button>
     <button onclick="resetZoom()">Reset - 100%</button>
-    <br><br>
+    <!-- <br><br> -->
 
     <button id="add_machine">Add Machine</button>
     <div id="modal">
         <div style="background:#fff; padding:20px; border-radius:5px;">
             <form id="modalForm">
                 <label>Machine Name:</label><br>
-                <input type="text" name="machine_name"><br><br>
+                <input type="text" name="machine_name" required><br><br>
 
                 <label>Weight:</label><br>
-                <input type="number" name="machine_weight"><br><br>
+                <input type="number" name="machine_weight" required><br><br>
 
                 <button type="submit">Submit</button>
                 <button type="button" id="closeModal">Close</button>
@@ -36,9 +36,9 @@
         <div style="background:#fff; padding:20px; border-radius:5px;">
             <form id="jobForm">
                 <label>Job Name:</label><br>
-                <input type="text" name="job_name"><br><br>
+                <input type="text" name="job_name" required><br><br>
                 <label>Duration (hours):</label><br>
-                <input type="number" name="duration"><br><br>
+                <input type="number" name="duration" min="1" required><br><br>
                 <button type="submit">Submit</button>
                 <button type="button" id="closeJobModal">Close</button>
             </form>
@@ -50,7 +50,7 @@
         <div style="background:#fff; padding:20px; border-radius:5px;">
             <form id="planForm">
                 <label>Days to show:</label><br>
-                <input type="number" name="plan_days"><br><br>
+                <input type="number" name="plan_days" min="1" required><br><br>
                 <button type="submit">Submit</button>
                 <button type="button" id="closePlanModal">Close</button>
             </form>
@@ -58,8 +58,16 @@
     </div>
     <br><br>
 
-    <div class="table-container">
-        <table>
+    <!-- Job Pool (unscheduled jobs) -->
+    <div id="job_pool_wrapper">
+        <h3>Job Pool (unscheduled)</h3>
+        <div id="job_pool"></div>
+    </div>
+
+    <br>
+
+    <div class="table-container" id="table_container">
+        <table id="planning_table">
             <thead id="table_header">
                 
             </thead>
@@ -71,7 +79,6 @@
     </div>
 
     <!-- Custom JS -->
-     <script src="script.js"></script>
+    <script src="script.js"></script>
 </body>
 </html>
-
