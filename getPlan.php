@@ -1,7 +1,6 @@
 <?php
 require_once "connect.php";
 
-// সর্বশেষ plan_days নাও
 $sql = "SELECT days FROM load_plan ORDER BY id DESC LIMIT 1";
 $result = $conn->query($sql);
 

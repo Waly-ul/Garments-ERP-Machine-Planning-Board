@@ -58,7 +58,6 @@
     </div>
     <br><br>
 
-    <!-- Job Pool (unscheduled jobs) -->
     <div id="job_pool_wrapper">
         <h3>Job Pool (unscheduled)</h3>
         <div id="job_pool"></div>

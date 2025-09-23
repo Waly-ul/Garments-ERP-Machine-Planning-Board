@@ -19,7 +19,7 @@ function resetZoom() {
   document.body.style.transform = "scale(1)";
 }
 
-// ================= Utilities =================
+// Utilities
 function pad(n){ return n < 10 ? '0' + n : n; }
 
 // Local ISO date string (YYYY-MM-DD) without timezone issues
@@ -32,12 +32,12 @@ function formatDateTimeForSQL(date) {
            ' ' + pad(date.getHours()) + ':' + pad(date.getMinutes()) + ':' + pad(date.getSeconds());
 }
 
-// Globals: machines, jobs, planDays
+// Declare Global Variable
 window.machines = [];
 window.jobs = [];
 window.currentPlanDays = 0;
 
-// ================= Dynamic Table Header =================
+// Dynamic Table Header
 function addColumnToTable(plan_days) {
     const tableHeader = document.getElementById('table_header');
     tableHeader.innerHTML = "";
@@ -72,7 +72,7 @@ function addColumnToTable(plan_days) {
     tableHeader.appendChild(row2);
 }
 
-// ================= Build Empty Machine Rows =================
+// Build Empty Machine Rows
 function buildEmptyMachineRows(plan_days) {
     const tbody = document.getElementById("data_table");
     tbody.innerHTML = "";
@@ -101,7 +101,7 @@ function buildEmptyMachineRows(plan_days) {
     });
 }
 
-// ================= Render Scheduled Jobs =================
+// Render Scheduled Jobs
 function renderSchedules(plan_days) {
     const tbody = document.getElementById("data_table");
     tbody.innerHTML = "";
@@ -175,7 +175,7 @@ function renderSchedules(plan_days) {
     attachDropHandlers();
 }
 
-// ================= Job Pool =================
+// Job Pool
 function renderJobPool() {
     const pool = document.getElementById('job_pool');
     pool.innerHTML = '';
@@ -188,17 +188,22 @@ function renderJobPool() {
         div.setAttribute('data-job-id', job.id);
         div.style.width = (parseInt(job.duration,10) * 20) + 'px';
         div.innerText = `${job.job_name} (${job.duration}h)`;
-        div.addEventListener('dragstart', jobDragStart);
+        // Drag & Drop
+        div.addEventListener('dragstart', function(e){
+            const jobId = this.getAttribute('data-job-id');
+            e.dataTransfer.setData('text/plain', jobId);
+            e.dataTransfer.effectAllowed = 'move';
+        });
         pool.appendChild(div);
     });
 }
 
-// ================= Drag & Drop =================
-function jobDragStart(e) {
-    const jobId = this.getAttribute('data-job-id');
-    e.dataTransfer.setData('text/plain', jobId);
-    e.dataTransfer.effectAllowed = 'move';
-}
+// Drag & Drop 
+// function jobDragStart(e) {
+//     const jobId = this.getAttribute('data-job-id');
+//     e.dataTransfer.setData('text/plain', jobId);
+//     e.dataTransfer.effectAllowed = 'move';
+// }
 
 function scheduledJobDragStart(e) {
     const jobId = this.getAttribute('data-job-id');
@@ -243,7 +248,7 @@ function attachDropHandlers() {
     });
 }
 
-// ================= Handle job drop =================
+// Handle job drop
 async function handleJobDrop(jobId, machineId, startDate) {
     const job = window.jobs.find(j => parseInt(j.id,10) === parseInt(jobId,10));
     if (!job) { alert('Job not found'); return; }
@@ -304,7 +309,7 @@ async function handleJobDrop(jobId, machineId, startDate) {
     await loadEverythingAndRender();
 }
 
-// ================= DB Loaders =================
+// DB Loaders
 async function loadMachinesFromDB() {
     const res = await fetch('getData.php');
     const json = await res.json();
@@ -357,7 +362,7 @@ async function loadEverythingAndRender() {
     }
 }
 
-// ================= Form Submits =================
+// Form Submits
 async function submitMachineForm(e) {
     e.preventDefault();
     const machineForm = document.getElementById("modalForm");
@@ -447,6 +452,6 @@ document.addEventListener("DOMContentLoaded", async () => {
     document.getElementById('closePlanModal').addEventListener('click', () => document.getElementById('plan_modal').style.display = 'none');
 });
 
-document.addEventListener('dragend', function(e){
-    // reserved
-});
+// document.addEventListener('dragend', function(e){
+//     // reserved
+// });

@@ -97,7 +97,6 @@ th, td {
   white-space: nowrap;
 }
 
-/* A scheduled job inside table cell (same look) */
 .scheduled-job {
   height: 30px;
   line-height: 30px;

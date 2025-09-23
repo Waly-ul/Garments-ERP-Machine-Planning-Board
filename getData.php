@@ -7,7 +7,6 @@
     if ($stmt->execute()) {
         $result = $stmt->get_result();
 
-        // সব row কে associative array তে convert করা
         $rows = $result->fetch_all(MYSQLI_ASSOC);
 
         header("Content-Type: application/json");
